@@ -13,7 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from check_queries import load
-from custom_components.edf_energy_plus.api import EdfClient, EdfError
+from custom_components.edf_energy_plus.api import EdfAuthError, EdfClient, EdfError
 from custom_components.edf_energy_plus.const import DOMAIN
 
 schema = lru_cache(load)
@@ -185,15 +185,19 @@ async def test_no_writes_to_edf():
     assert [n for n, q in queries().items() if q.strip().startswith("mutation")] == ["LOGIN"]
 
 
-async def test_setup_screens(hass):
+async def test_setup_screen(hass):
     edf = Edf()
-    MockConfigEntry(domain="edf_energy", data=dict(SECRETS)).add_to_hass(hass)
-    with patch.object(EdfClient, "_post", lambda self, q, v, t: edf.post(self, q, v, t)):
-        f = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        assert f["type"] == "menu"
-        with patch("custom_components.edf_energy_plus.async_setup_entry", return_value=True):
-            f = await hass.config_entries.flow.async_configure(f["flow_id"], {"next_step_id": "reuse"})
-        assert f["type"] == "create_entry" and f["data"]["email"] == SECRETS["email"]
+    async def refuse(self, q, v): raise EdfAuthError("no")
+    f = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert (f["type"], f["step_id"]) == ("form", "user")  # straight to the login, no menu
+    assert {str(k) for k in f["data_schema"].schema} == {"email", "password", "account_id"}
+    with patch.object(EdfClient, "query", refuse):
+        f = await hass.config_entries.flow.async_configure(f["flow_id"], dict(SECRETS))
+    assert f["type"] == "form" and f["errors"] == {"base": "invalid_auth"}
+    with patch.object(EdfClient, "_post", lambda self, q, v, t: edf.post(self, q, v, t)), \
+         patch("custom_components.edf_energy_plus.async_setup_entry", return_value=True):
+        f = await hass.config_entries.flow.async_configure(f["flow_id"], dict(SECRETS))
+    assert f["type"] == "create_entry" and f["data"] == SECRETS and f["title"] == "EDF Energy UK (Kraken)"
 
 
 async def test_diagnostics_hide_ids(hass, run):

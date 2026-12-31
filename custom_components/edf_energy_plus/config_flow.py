@@ -14,7 +14,7 @@ from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, Tex
 
 from . import queries
 from .api import EdfAuthError, EdfClient, EdfError
-from .const import CONF_ACCOUNT, DOMAIN, SOURCE_DOMAIN
+from .const import CONF_ACCOUNT, DOMAIN
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -31,29 +31,12 @@ async def _check(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, str]
 
 
 class EdfEnergyPlusFlow(ConfigFlow, domain=DOMAIN):
-    """Reuse the existing EDF Energy login, or type a new one."""
+    """Ask for the EDF login and check it."""
 
     VERSION = 1
     MINOR_VERSION = 4
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Offer the existing login when there is one."""
-        if self.hass.config_entries.async_entries(SOURCE_DOMAIN):
-            return self.async_show_menu(step_id="user", menu_options=["reuse", "manual"])
-        return await self.async_step_manual()
-
-    async def async_step_reuse(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Copy the login from the EDF Energy integration."""
-        source = self.hass.config_entries.async_entries(SOURCE_DOMAIN)[0].data
-        return await self.async_step_manual(
-            {
-                CONF_EMAIL: source[CONF_EMAIL],
-                CONF_PASSWORD: source[CONF_PASSWORD],
-                CONF_ACCOUNT: source["account_id"],
-            }
-        )
-
-    async def async_step_manual(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the EDF login."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -65,7 +48,7 @@ class EdfEnergyPlusFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title="EDF Energy UK (Kraken)", data=user_input)
         suggested = {k: v for k, v in (user_input or {}).items() if k != CONF_PASSWORD}
         return self.async_show_form(
-            step_id="manual",
+            step_id="user",
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(
                     {

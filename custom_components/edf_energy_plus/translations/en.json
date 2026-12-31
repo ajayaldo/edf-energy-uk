@@ -2,14 +2,6 @@
   "config": {
     "step": {
       "user": {
-        "title": "EDF Energy UK (Kraken)",
-        "description": "You already have the EDF Energy integration. Its login can be copied so you don't have to type it again.",
-        "menu_options": {
-          "reuse": "Use the login from EDF Energy",
-          "manual": "Enter a login"
-        }
-      },
-      "manual": {
         "title": "Sign in to EDF",
         "data": { "email": "Email", "password": "Password", "account_id": "Account number" },
         "data_description": { "account_id": "Shown on your bill. It starts with A-." }

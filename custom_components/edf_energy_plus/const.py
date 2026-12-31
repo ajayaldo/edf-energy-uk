@@ -2,7 +2,6 @@
 from datetime import timedelta
 
 DOMAIN = "edf_energy_plus"
-SOURCE_DOMAIN = "edf_energy"  # the existing integration, whose login can be reused
 API_URL = "https://api.edfgb-kraken.energy/v1/graphql/"
 
 CONF_ACCOUNT = "account_id"

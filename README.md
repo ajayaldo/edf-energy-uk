@@ -50,7 +50,6 @@ To remove it, delete the integration in **Devices & services**, remove the downl
 
 - The integration talks only to EDF's API at `api.edfgb-kraken.energy`. It sends nothing to the author.
 - Your email, password and a refresh token are stored in Home Assistant's own configuration on your system.
-- If you already use the separate `edf_energy` integration, setup can copy its login, but only if you choose that.
 - It never requests names, addresses, phone numbers or bank details, and it never changes your EDF account.
 - Your account, MPAN and MPRN numbers are shown in the device details and "Number" sensors, so hide them in screenshots.
 - The diagnostics download has account, meter and device numbers masked.
