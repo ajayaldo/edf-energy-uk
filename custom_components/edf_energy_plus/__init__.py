@@ -1,4 +1,4 @@
-"""EDF Energy (Kraken): read-only, detailed EDF account data."""
+"""EDF Energy UK (Kraken): read-only, detailed EDF account data."""
 from __future__ import annotations
 
 import asyncio
@@ -57,18 +57,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
-    """1.2: the part-month charge sensors are off by default."""
+    """Bring older setups up to date."""
     if entry.version > 1:
         return False
-    if entry.minor_version < 2:
+    if entry.minor_version < 2:  # 1.2: the part-month charge sensors are off by default
         entities = er.async_get(hass)
         for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
             if entity.unique_id.endswith(("_usage_charged", "_standing_charged")) and not entity.disabled_by:
                 entities.async_update_entity(entity.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
         hass.config_entries.async_update_entry(entry, minor_version=2)
-    if entry.minor_version < 3:  # 1.3: the integration's new name, unless the person chose their own title
-        title = "EDF Energy (Kraken)" if entry.title == "EDF Energy Plus" else entry.title
-        hass.config_entries.async_update_entry(entry, title=title, minor_version=3)
+    if entry.minor_version < 4:  # 1.4: the integration's new name, unless the person chose their own title
+        earlier = ("EDF Energy Plus", "EDF Energy (Kraken)")
+        title = "EDF Energy UK (Kraken)" if entry.title in earlier else entry.title
+        hass.config_entries.async_update_entry(entry, title=title, minor_version=4)
     return True
 
 

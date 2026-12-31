@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "EDF Energy (Kraken)",
+        "title": "EDF Energy UK (Kraken)",
         "description": "You already have the EDF Energy integration. Its login can be copied so you don't have to type it again.",
         "menu_options": {
           "reuse": "Use the login from EDF Energy",

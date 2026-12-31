@@ -34,7 +34,7 @@ class EdfEnergyPlusFlow(ConfigFlow, domain=DOMAIN):
     """Reuse the existing EDF Energy login, or type a new one."""
 
     VERSION = 1
-    MINOR_VERSION = 3
+    MINOR_VERSION = 4
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Offer the existing login when there is one."""
@@ -62,7 +62,7 @@ class EdfEnergyPlusFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             errors = await _check(self.hass, user_input)
             if not errors:
-                return self.async_create_entry(title="EDF Energy (Kraken)", data=user_input)
+                return self.async_create_entry(title="EDF Energy UK (Kraken)", data=user_input)
         suggested = {k: v for k, v in (user_input or {}).items() if k != CONF_PASSWORD}
         return self.async_show_form(
             step_id="manual",

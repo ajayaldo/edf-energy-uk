@@ -1,4 +1,4 @@
-"""EDF Energy (Kraken) sensors."""
+"""EDF Energy UK (Kraken) sensors."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace

@@ -1,6 +1,6 @@
 {
   "domain": "edf_energy_plus",
-  "name": "EDF Energy (Kraken)",
+  "name": "EDF Energy UK (Kraken)",
   "codeowners": [
     "@ajayaldo"
   ],
@@ -14,5 +14,5 @@
     "custom_components.edf_energy_plus"
   ],
   "requirements": [],
-  "version": "0.4.1"
+  "version": "0.5.0"
 }

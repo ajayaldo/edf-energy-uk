@@ -227,6 +227,15 @@ async def test_part_month_charges_are_switched_off_once(hass, run):
     entities.async_update_entity(charged.entity_id, disabled_by=None)
     hass.config_entries.async_update_entry(entry, minor_version=1)
     hass.config_entries.async_update_entry(entry, title="EDF Energy Plus")
-    assert await async_migrate_entry(hass, entry) and entry.minor_version == 3
-    assert entry.title == "EDF Energy (Kraken)"
+    assert await async_migrate_entry(hass, entry) and entry.minor_version == 4
+    assert entry.title == "EDF Energy UK (Kraken)"
     assert entities.async_get(charged.entity_id).disabled_by
+
+
+async def test_new_name_reaches_existing_setups(hass, run):
+    from custom_components.edf_energy_plus import async_migrate_entry
+    entry = await run(Edf())
+    for old, new in (("EDF Energy (Kraken)", "EDF Energy UK (Kraken)"), ("My energy", "My energy")):
+        hass.config_entries.async_update_entry(entry, title=old, minor_version=3)
+        assert await async_migrate_entry(hass, entry) and entry.minor_version == 4
+        assert entry.title == new

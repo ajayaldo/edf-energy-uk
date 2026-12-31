@@ -1,4 +1,4 @@
-"""Constants for EDF Energy Plus."""
+"""Constants for EDF Energy UK (Kraken)."""
 from datetime import timedelta
 
 DOMAIN = "edf_energy_plus"
