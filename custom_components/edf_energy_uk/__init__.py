@@ -6,7 +6,6 @@ import asyncio
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import queries
@@ -52,24 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
     async def first_load() -> None:
         await asyncio.gather(*(feed.async_refresh() for feed in feeds.values()))
 
-    entry.async_create_background_task(hass, first_load(), "edf_energy_plus first load")
-    return True
-
-
-async def async_migrate_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
-    """Bring older setups up to date."""
-    if entry.version > 1:
-        return False
-    if entry.minor_version < 2:  # 1.2: the part-month charge sensors are off by default
-        entities = er.async_get(hass)
-        for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
-            if entity.unique_id.endswith(("_usage_charged", "_standing_charged")) and not entity.disabled_by:
-                entities.async_update_entity(entity.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
-        hass.config_entries.async_update_entry(entry, minor_version=2)
-    if entry.minor_version < 4:  # 1.4: the integration's new name, unless the person chose their own title
-        earlier = ("EDF Energy Plus", "EDF Energy (Kraken)")
-        title = "EDF Energy UK (Kraken)" if entry.title in earlier else entry.title
-        hass.config_entries.async_update_entry(entry, title=title, minor_version=4)
+    entry.async_create_background_task(hass, first_load(), "edf_energy_uk first load")
     return True
 
 

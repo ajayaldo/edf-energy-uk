@@ -7,7 +7,7 @@ def load():
     d["__schema"].setdefault("directives", []); d["__schema"].setdefault("subscriptionType", None)
     return build_client_schema(d)
 def queries():
-    s = importlib.util.spec_from_file_location("q", root/"custom_components/edf_energy_plus/queries.py")
+    s = importlib.util.spec_from_file_location("q", root/"custom_components/edf_energy_uk/queries.py")
     m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m.ALL
 if __name__ == "__main__":
     schema = load(); bad = 0

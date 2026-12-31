@@ -1,7 +1,7 @@
 """Constants for EDF Energy UK (Kraken)."""
 from datetime import timedelta
 
-DOMAIN = "edf_energy_plus"
+DOMAIN = "edf_energy_uk"
 API_URL = "https://api.edfgb-kraken.energy/v1/graphql/"
 
 CONF_ACCOUNT = "account_id"

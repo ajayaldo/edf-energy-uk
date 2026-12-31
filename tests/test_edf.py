@@ -13,8 +13,8 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from check_queries import load
-from custom_components.edf_energy_plus.api import EdfAuthError, EdfClient, EdfError
-from custom_components.edf_energy_plus.const import DOMAIN
+from custom_components.edf_energy_uk.api import EdfAuthError, EdfClient, EdfError
+from custom_components.edf_energy_uk.const import DOMAIN
 
 schema = lru_cache(load)
 MPAN, MPRN, ACC = "1111111111111", "2222222222", "A-TEST0001"
@@ -195,13 +195,13 @@ async def test_setup_screen(hass):
         f = await hass.config_entries.flow.async_configure(f["flow_id"], dict(SECRETS))
     assert f["type"] == "form" and f["errors"] == {"base": "invalid_auth"}
     with patch.object(EdfClient, "_post", lambda self, q, v, t: edf.post(self, q, v, t)), \
-         patch("custom_components.edf_energy_plus.async_setup_entry", return_value=True):
+         patch("custom_components.edf_energy_uk.async_setup_entry", return_value=True):
         f = await hass.config_entries.flow.async_configure(f["flow_id"], dict(SECRETS))
     assert f["type"] == "create_entry" and f["data"] == SECRETS and f["title"] == "EDF Energy UK (Kraken)"
 
 
 async def test_diagnostics_hide_ids(hass, run):
-    from custom_components.edf_energy_plus.diagnostics import async_get_config_entry_diagnostics as d
+    from custom_components.edf_energy_uk.diagnostics import async_get_config_entry_diagnostics as d
     text = str(await d(hass, await run(Edf({"smartMeterTelemetry": "KT-GB-4039"}))))
     assert MPAN not in text and "00-AA" not in text and ACC not in text
 
@@ -222,24 +222,3 @@ async def test_upgrade_from_one_device(hass, run):
     assert set(after) == set(before)
     assert {k for k, v in after.items() if v == main.id} == {k for k, v in before.items() if v == main.id}
     assert len(set(after.values())) == 3
-
-
-async def test_part_month_charges_are_switched_off_once(hass, run):
-    from custom_components.edf_energy_plus import async_migrate_entry
-    entry = await run(Edf()); entities = er.async_get(hass)
-    charged = next(e for e in entities.entities.values() if e.unique_id == f"{MPAN}_electricity_charges_usage_charged")
-    entities.async_update_entity(charged.entity_id, disabled_by=None)
-    hass.config_entries.async_update_entry(entry, minor_version=1)
-    hass.config_entries.async_update_entry(entry, title="EDF Energy Plus")
-    assert await async_migrate_entry(hass, entry) and entry.minor_version == 4
-    assert entry.title == "EDF Energy UK (Kraken)"
-    assert entities.async_get(charged.entity_id).disabled_by
-
-
-async def test_new_name_reaches_existing_setups(hass, run):
-    from custom_components.edf_energy_plus import async_migrate_entry
-    entry = await run(Edf())
-    for old, new in (("EDF Energy (Kraken)", "EDF Energy UK (Kraken)"), ("My energy", "My energy")):
-        hass.config_entries.async_update_entry(entry, title=old, minor_version=3)
-        assert await async_migrate_entry(hass, entry) and entry.minor_version == 4
-        assert entry.title == new

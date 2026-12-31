@@ -1,5 +1,5 @@
 {
-  "domain": "edf_energy_plus",
+  "domain": "edf_energy_uk",
   "name": "EDF Energy UK (Kraken)",
   "codeowners": [
     "@ajayaldo"
@@ -11,8 +11,8 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/ajayaldo/edf-energy-uk/issues",
   "loggers": [
-    "custom_components.edf_energy_plus"
+    "custom_components.edf_energy_uk"
   ],
   "requirements": [],
-  "version": "0.5.2"
+  "version": "0.6.0"
 }

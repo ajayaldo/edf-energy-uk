@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="custom_components/edf_energy_plus/brand/icon@2x.png" alt="EDF logo" width="140">
+  <img src="custom_components/edf_energy_uk/brand/icon@2x.png" alt="EDF logo" width="140">
 </p>
 
 # EDF Energy UK (Kraken)
@@ -42,7 +42,7 @@ request does not blank the rest.
 3. Download **EDF Energy UK (Kraken)** and restart Home Assistant.
 4. Go to **Settings > Devices & services > Add integration** and choose **EDF Energy UK (Kraken)**.
 
-To install by hand, copy `custom_components/edf_energy_plus` into Home Assistant's `custom_components` folder and restart.
+To install by hand, copy `custom_components/edf_energy_uk` into Home Assistant's `custom_components` folder and restart.
 
 To remove it, delete the integration in **Devices & services**, remove the download, then restart.
 

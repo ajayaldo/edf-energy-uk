@@ -30,11 +30,10 @@ async def _check(hass: HomeAssistant, data: Mapping[str, Any]) -> dict[str, str]
     return {} if result.data.get("account") else {CONF_ACCOUNT: "account_not_found"}
 
 
-class EdfEnergyPlusFlow(ConfigFlow, domain=DOMAIN):
+class EdfEnergyUkFlow(ConfigFlow, domain=DOMAIN):
     """Ask for the EDF login and check it."""
 
     VERSION = 1
-    MINOR_VERSION = 4
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the EDF login."""
