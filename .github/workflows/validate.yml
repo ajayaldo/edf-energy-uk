@@ -33,4 +33,6 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install pytest-homeassistant-custom-component==0.13.375 graphql-core
+      - run: python schema/fetch.py  # EDF's published schema, no login needed
+      - run: python tests/check_queries.py
       - run: python tests/run.py
