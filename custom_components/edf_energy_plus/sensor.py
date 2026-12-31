@@ -17,7 +17,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .const import HOURLY
 from .coordinator import EdfConfigEntry, Point, Runtime
-from .entity import EdfDescription, EdfEntity, add_when_known, device, now, point_label
+from .entity import EdfDescription, EdfEntity, add_when_known, device, now
 from .parse import (
     agreement, as_date, as_datetime, charge_days, current_slot, days_from_consumption,
     days_from_measurements, dig, last_days, latest_reading, live, meters, month_days, next_change,
@@ -108,7 +108,7 @@ ACCOUNT = [
     _money("max_refund", "Maximum refund", "account", lambda a: pounds(dig(a, "maximumRefund", "amountDetails")), pick=_account,
            attrs=lambda a: {"reason": tidy(dig(a, "maximumRefund", "reasonToRecommendAmount")),
                             "recommended_balance": pounds(dig(a, "maximumRefund", "recommendedBalance"))}),
-    D(key="status", name="Account status", feed="account", pick=_account, value=lambda a: tidy(a.get("status")),
+    D(key="status", name="Status", feed="account", pick=_account, value=lambda a: tidy(a.get("status")),
       entity_category=DIAG, attrs=lambda a: {"type": tidy(a.get("accountType")), "customer_since": a.get("createdAt"),
                                           "contact_preference": tidy(a.get("commsDeliveryPreference"))}),
     _date("next_bill", "Next bill date", "billing", lambda a: as_date(dig(a, "billingOptions", "nextBillingDate")), pick=_account,
@@ -353,9 +353,8 @@ async def async_setup_entry(
     runtime = entry.runtime_data
     async_add_entities([
         EdfFeedSensor(runtime),
-        EdfNumberSensor(runtime, runtime.account, "Account number"),
-        *(EdfNumberSensor(runtime, p.id, f"{point_label(runtime, p)} {'MPAN' if p.fuel == 'electricity' else 'MPRN'}")
-          for p in runtime.points),
+        EdfNumberSensor(runtime, None),
+        *(EdfNumberSensor(runtime, point) for point in runtime.points),
     ])
     wanted: list = [(d, None) for d in ACCOUNT]
     for point in runtime.points:
@@ -395,22 +394,23 @@ class EdfNumberSensor(SensorEntity):
     """An account, MPAN or MPRN number."""
 
     _attr_has_entity_name = True
+    _attr_name = "Number"
     _attr_entity_category = DIAG
     _attr_icon = "mdi:identifier"
     _attr_should_poll = False
 
-    def __init__(self, runtime: Runtime, value: str, name: str) -> None:
-        self._attr_name = name
+    def __init__(self, runtime: Runtime, point: Point | None) -> None:
+        value = point.id if point else runtime.account
         self._attr_native_value = value
         self._attr_unique_id = f"{value}_number"
-        self._attr_device_info = device(runtime)
+        self._attr_device_info = device(runtime, point)
 
 
 class EdfFeedSensor(SensorEntity):
     """How many of EDF's queries are answering, and why the others are not."""
 
     _attr_has_entity_name = True
-    _attr_name = "Account data feeds working"
+    _attr_name = "Data feeds working"
     _attr_entity_category = DIAG
     _attr_icon = "mdi:cloud-check-outline"
     _attr_should_poll = False

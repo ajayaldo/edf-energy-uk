@@ -7,8 +7,8 @@ customer API offers. It runs alongside `edf_energy` and does not change it.
 - **Feeds:** every topic is polled on its own, so one refused query does not blank the rest. The
   "Data feeds working" sensor lists each feed and EDF's error code.
 - **Sensors appear only once EDF has a value for them.**
-- **One device, three groups:** sensors start with Account, Electricity or Gas. The account number, MPAN and
-  MPRN are shown as diagnostic sensors, so hide them before sharing screenshots.
+- **Three devices:** EDF Account, EDF Electricity MPAN and EDF Gas MPRN. Every sensor is shown with its device's
+  name in front. The numbers are in each device's model and "Number" sensor, so hide them in screenshots.
 - **Never requested:** names, addresses, emails, phone numbers, bank details.
 - **Sign-in:** EDF email and password, then a saved refresh token. EDF has marked email and password
   sign-in as deprecated, with removal due on or after 21 September 2026.

@@ -116,42 +116,44 @@ async def run(hass, freezer: FrozenDateTimeFactory):
 async def test_everything(hass, run, freezer, caplog):
     await run(Edf())
     s = {x.entity_id: x for x in hass.states.async_all()}
-    v = lambda i: s["sensor.edf_energy_plus_" + i].state
+    v = lambda i: s["sensor.edf_" + i].state
     assert v("account_balance") == "12.34"
-    assert v("electricity_current_rate") == "0.3649"
-    assert s["sensor.edf_energy_plus_electricity_next_rate_change"].state == "2026-12-31T23:00:00+00:00"
-    assert float(v("electricity_latest_day_cost")) == 2.48  # the band split isn't counted twice
-    assert float(v("electricity_last_7_days_usage")) == 63 and s["sensor.edf_energy_plus_electricity_last_7_days_usage"].attributes["days_with_data"] == 6
-    assert s["sensor.edf_energy_plus_gas_latest_day_usage"].attributes["device_class"] == "gas"
-    assert s["sensor.edf_energy_plus_electricity_latest_day_usage"].attributes["device_class"] == "energy"
-    assert v("electricity_meter_reading") == "1020.0"
-    assert v("electricity_live_meter_total") == "1500.0"
-    assert v("electricity_contract_end") == "2028-05-18"
-    assert s["binary_sensor.edf_energy_plus_electricity_cheapest_rate_now"].state == "off"
+    assert v("electricity_mpan_current_rate") == "0.3649"
+    assert s["sensor.edf_electricity_mpan_next_rate_change"].state == "2026-12-31T23:00:00+00:00"
+    assert float(v("electricity_mpan_latest_day_cost")) == 2.48  # the band split isn't counted twice
+    assert float(v("electricity_mpan_last_7_days_usage")) == 63 and s["sensor.edf_electricity_mpan_last_7_days_usage"].attributes["days_with_data"] == 6
+    assert s["sensor.edf_gas_mprn_latest_day_usage"].attributes["device_class"] == "gas"
+    assert s["sensor.edf_electricity_mpan_latest_day_usage"].attributes["device_class"] == "energy"
+    assert v("electricity_mpan_meter_reading") == "1020.0"
+    assert v("electricity_mpan_live_meter_total") == "1500.0"
+    assert v("electricity_mpan_contract_end") == "2028-05-18"
+    assert s["binary_sensor.edf_electricity_mpan_cheapest_rate_now"].state == "off"
     assert not [r for r in caplog.records if r.levelname in ("ERROR", "WARNING") and "edf" in r.getMessage().lower() and "has not been tested" not in r.getMessage()]
     assert not [x for x in s.values() if x.state in ("unknown", "unavailable")]
     for x in s.values(): assert len(json.dumps(dict(x.attributes), default=str)) < 16000, x.entity_id
     text = " ".join(f"{k}{x.state}{dict(x.attributes)}" for k, x in s.items() if x.state not in (MPAN, MPRN, ACC))
-    assert (v("electricity_mpan"), v("gas_mprn"), v("account_number")) == (MPAN, MPRN, ACC)
-    assert len({e.device_id for e in er.async_get(hass).entities.values() if e.platform == DOMAIN}) == 1
-    assert len(list(dr.async_get(hass).devices)) == 1
-    assert {x.name.split(" ")[3] for x in s.values()} == {"Account", "Electricity", "Gas"}
+    assert (v("electricity_mpan_number"), v("gas_mprn_number"), v("account_number")) == (MPAN, MPRN, ACC)
+    names = {d.id: d.name for d in dr.async_get(hass).devices}
+    assert {(d.name, d.model) for d in dr.async_get(hass).devices} == {
+        ("EDF Account", f"Account {ACC}"), ("EDF Electricity MPAN", f"MPAN {MPAN}"), ("EDF Gas MPRN", f"MPRN {MPRN}")}
+    for i, x in s.items():  # every label on screen starts with the device it sits on
+        assert x.name.startswith(names[er.async_get(hass).async_get(i).device_id] + " "), x.name
     for secret in (MPAN, MPRN, ACC, SECRETS["email"], SECRETS["password"], "00-AA"): assert secret not in text
 
 
 async def test_rate_follows_the_clock(hass, run, freezer):
     await run(Edf())
     freezer.move_to("2026-12-31 23:00:02+00:00"); async_fire_time_changed(hass); await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get("sensor.edf_energy_plus_electricity_current_rate").state == "0.0666"
-    assert hass.states.get("binary_sensor.edf_energy_plus_electricity_cheapest_rate_now").state == "on"
+    assert hass.states.get("sensor.edf_electricity_mpan_current_rate").state == "0.0666"
+    assert hass.states.get("binary_sensor.edf_electricity_mpan_cheapest_rate_now").state == "on"
 
 
 async def test_refused_parts_do_not_break_the_rest(hass, run):
     entry = await run(Edf({"smartMeterTelemetry": "KT-GB-4039", "paymentAdequacy": "KT-CT-1111", "livePaymentAdequacy": "KT-GB-3916"}, gas_empty=True))
     ids = hass.states.async_entity_ids()
     assert not [i for i in ids if "live_power" in i or "suggested" in i or "gas_latest_day" in i]
-    assert "sensor.edf_energy_plus_account_balance" in ids and "sensor.edf_energy_plus_electricity_latest_day_usage" in ids
-    a = hass.states.get("sensor.edf_energy_plus_account_data_feeds_working").attributes
+    assert "sensor.edf_account_balance" in ids and "sensor.edf_electricity_mpan_latest_day_usage" in ids
+    a = hass.states.get("sensor.edf_account_data_feeds_working").attributes
     assert "KT-GB-4039" in a["electricity_live"] and a["gas_usage"] == "no data"
     live = next(f for k, f in entry.runtime_data.feeds.items() if k.startswith("live"))
     assert live.update_interval == timedelta(hours=6)
@@ -159,9 +161,9 @@ async def test_refused_parts_do_not_break_the_rest(hass, run):
 
 async def test_late_value_gets_an_entity(hass, run):
     edf = Edf(gas_empty=True); entry = await run(edf)
-    assert not hass.states.get("sensor.edf_energy_plus_gas_latest_day_usage")
+    assert not hass.states.get("sensor.edf_gas_mprn_latest_day_usage")
     edf.gas_empty = False; await entry.runtime_data.feeds["usage_" + MPRN].async_refresh(); await hass.async_block_till_done()
-    assert hass.states.get("sensor.edf_energy_plus_gas_latest_day_usage").state == "10.5"
+    assert hass.states.get("sensor.edf_gas_mprn_latest_day_usage").state == "10.5"
 
 
 async def test_tokens(hass, run, freezer):
@@ -172,9 +174,9 @@ async def test_tokens(hass, run, freezer):
     assert edf.logins[-1] == {"refreshToken": "r1"} and len(edf.logins) == 2  # no password needed
     assert entry.runtime_data.feeds["account"].last_update_success
     edf.down = True; await entry.runtime_data.feeds["account"].async_refresh(); await hass.async_block_till_done()
-    assert hass.states.get("sensor.edf_energy_plus_account_balance").state == "unavailable"
+    assert hass.states.get("sensor.edf_account_balance").state == "unavailable"
     edf.down = False; await entry.runtime_data.feeds["account"].async_refresh(); await hass.async_block_till_done()
-    assert hass.states.get("sensor.edf_energy_plus_account_balance").state == "12.34"
+    assert hass.states.get("sensor.edf_account_balance").state == "12.34"
 
 
 async def test_no_writes_to_edf():
@@ -199,20 +201,29 @@ async def test_diagnostics_hide_ids(hass, run):
     assert MPAN not in text and "00-AA" not in text and ACC not in text
 
 
-async def test_upgrade_from_three_devices(hass, run):
-    from custom_components.edf_energy_plus import async_migrate_entry
+async def test_upgrade_from_one_device(hass, run):
     entry = await run(Edf())
     devices, entities = dr.async_get(hass), er.async_get(hass)
-    main = next(iter(dr.async_entries_for_config_entry(devices, entry.entry_id)))
-    old = [devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, i)}, name=i) for i in (MPAN, MPRN)]
-    before = {e.entity_id for e in entities.entities.values()}
-    for e in list(entities.entities.values()):
-        for i, d in zip((MPAN, MPRN), old):
-            if e.unique_id.startswith(i): entities.async_update_entity(e.entity_id, device_id=d.id)
+    main = next(d for d in dr.async_entries_for_config_entry(devices, entry.entry_id) if (DOMAIN, ACC) in d.identifiers)
+    before = {e.entity_id: e.device_id for e in entities.entities.values()}
+    assert len(set(before.values())) == 3
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    for i in before: entities.async_update_entity(i, device_id=main.id)
+    for d in list(dr.async_entries_for_config_entry(devices, entry.entry_id)):
+        if d.id != main.id: devices.async_remove_device(d.id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    after = {e.entity_id: e.device_id for e in entities.entities.values()}
+    assert set(after) == set(before)
+    assert {k for k, v in after.items() if v == main.id} == {k for k, v in before.items() if v == main.id}
+    assert len(set(after.values())) == 3
+
+
+async def test_part_month_charges_are_switched_off_once(hass, run):
+    from custom_components.edf_energy_plus import async_migrate_entry
+    entry = await run(Edf()); entities = er.async_get(hass)
     charged = next(e for e in entities.entities.values() if e.unique_id == f"{MPAN}_electricity_charges_usage_charged")
     entities.async_update_entity(charged.entity_id, disabled_by=None)
     hass.config_entries.async_update_entry(entry, minor_version=1)
-    assert await async_migrate_entry(hass, entry); await hass.async_block_till_done()
-    assert {e.entity_id for e in entities.entities.values()} == before and entry.minor_version == 2
-    assert {e.device_id for e in entities.entities.values()} == {main.id} and [d.id for d in dr.async_entries_for_config_entry(devices, entry.entry_id)] == [main.id]
+    assert await async_migrate_entry(hass, entry) and entry.minor_version == 2
     assert entities.async_get(charged.entity_id).disabled_by

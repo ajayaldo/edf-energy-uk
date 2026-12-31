@@ -32,7 +32,7 @@ class EdfEntity(CoordinatorEntity[Feed]):
     """Base entity."""
 
     entity_description: EdfDescription
-    _attr_has_entity_name = True
+    _attr_has_entity_name = True  # shown as "EDF Electricity MPAN Current rate"
     _attr_attribution = "Data from EDF"
 
     def __init__(self, feed: Feed, runtime: Runtime, description: EdfDescription, point: Point | None) -> None:
@@ -41,8 +41,7 @@ class EdfEntity(CoordinatorEntity[Feed]):
         self.point = point
         owner = point.id if point else runtime.account
         self._attr_unique_id = f"{owner}_{feed.key}_{description.key}"
-        self._attr_name = grouped_name(point_label(runtime, point) if point else "Account", description.name)
-        self._attr_device_info = device(runtime)
+        self._attr_device_info = device(runtime, point)
 
     @property
     def picked(self) -> Any:
@@ -79,18 +78,24 @@ def point_label(runtime: Runtime, point: Point) -> str:
     return f"{label} {same.index(point) + 1}" if len(same) > 1 else label
 
 
-def grouped_name(group: str, name: str) -> str:
-    """Put the group first, so that one device's long list sorts into groups."""
-    if name.startswith(group):
-        return name
-    plain = name[1:2].islower() and not name.startswith("Direct Debit")
-    return f"{group} {name[0].lower() + name[1:] if plain else name}"
+def number_kind(point: Point) -> str:
+    """What the supply point's number is called."""
+    return "MPAN" if point.fuel == "electricity" else "MPRN"
 
 
-def device(runtime: Runtime) -> DeviceInfo:
-    """The one device that holds everything."""
+def device(runtime: Runtime, point: Point | None = None) -> DeviceInfo:
+    """The account, or one supply point.
+
+    Home Assistant puts the device name in front of every sensor name, so the number goes in the model.
+    """
+    if point:
+        return DeviceInfo(
+            identifiers={(DOMAIN, point.id)}, manufacturer="EDF Energy",
+            name=f"EDF {point_label(runtime, point)} {number_kind(point)}",
+            model=f"{number_kind(point)} {point.id}",
+        )
     return DeviceInfo(
-        identifiers={(DOMAIN, runtime.account)}, name="EDF Energy Plus",
+        identifiers={(DOMAIN, runtime.account)}, name="EDF Account", model=f"Account {runtime.account}",
         manufacturer="EDF Energy", entry_type=DeviceEntryType.SERVICE,
     )
 
