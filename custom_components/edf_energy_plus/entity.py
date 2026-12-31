@@ -39,6 +39,8 @@ class EdfEntity(CoordinatorEntity[Feed]):
         super().__init__(feed)
         self.entity_description = description
         self.point = point
+        # Lets a dashboard find a value without depending on its entity id.
+        self._attr_translation_key = description.translation_key or description.key
         owner = point.id if point else runtime.account
         self._attr_unique_id = f"{owner}_{feed.key}_{description.key}"
         self._attr_device_info = device(runtime, point)

@@ -225,5 +225,7 @@ async def test_part_month_charges_are_switched_off_once(hass, run):
     charged = next(e for e in entities.entities.values() if e.unique_id == f"{MPAN}_electricity_charges_usage_charged")
     entities.async_update_entity(charged.entity_id, disabled_by=None)
     hass.config_entries.async_update_entry(entry, minor_version=1)
-    assert await async_migrate_entry(hass, entry) and entry.minor_version == 2
+    hass.config_entries.async_update_entry(entry, title="EDF Energy Plus")
+    assert await async_migrate_entry(hass, entry) and entry.minor_version == 3
+    assert entry.title == "EDF Energy (Kraken)"
     assert entities.async_get(charged.entity_id).disabled_by

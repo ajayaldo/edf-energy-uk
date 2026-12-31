@@ -1,4 +1,4 @@
-# EDF Energy Plus
+# EDF Energy (Kraken)
 
 A separate, read-only Home Assistant integration (`edf_energy_plus`) that shows more of what EDF's
 customer API offers. It runs alongside `edf_energy` and does not change it.
@@ -13,12 +13,14 @@ customer API offers. It runs alongside `edf_energy` and does not change it.
 - **Sign-in:** EDF email and password, then a saved refresh token. EDF has marked email and password
   sign-in as deprecated, with removal due on or after 21 September 2026.
 
+The EDF logo is EDF's trademark and is only used to identify the service.
+
 Unofficial: this project is not made, endorsed or supported by EDF. It has been tested with
 simulated EDF data and one real account; which sensors appear depends on what EDF returns for your account.
 
 ## Install
 Copy `custom_components/edf_energy_plus` into Home Assistant's `custom_components`, restart, then add
-"EDF Energy Plus" in Settings > Devices & services. To undo, remove the integration and the folder, then restart.
+"EDF Energy (Kraken)" in Settings > Devices & services. To undo, remove the integration and the folder, then restart.
 
 ## Tests
 Run `schema/fetch.py` first: it downloads EDF's schema, which is not kept in this repository.

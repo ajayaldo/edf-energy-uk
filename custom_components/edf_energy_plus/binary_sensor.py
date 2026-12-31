@@ -1,4 +1,4 @@
-"""EDF Energy Plus yes/no sensors."""
+"""EDF Energy (Kraken) yes/no sensors."""
 from __future__ import annotations
 
 from dataclasses import dataclass

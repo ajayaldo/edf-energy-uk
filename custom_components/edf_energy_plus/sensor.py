@@ -1,4 +1,4 @@
-"""EDF Energy Plus sensors."""
+"""EDF Energy (Kraken) sensors."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -316,7 +316,7 @@ def point_sensors(point: Point) -> list[D]:
     out += _usage_sensors(use, lambda d, _: days_from_measurements(d) or None, "")
     out += _cost_sensors(use, lambda d, _: days_from_measurements(d) or None)
     # The second route stays off by default, as it normally repeats the first.
-    out += [replace(d, entity_registry_enabled_default=False) for d in _usage_sensors(
+    out += [replace(d, entity_registry_enabled_default=False, translation_key=f"{d.key}_record") for d in _usage_sensors(
         f"{fuel}_consumption",
         lambda d, p: days_from_consumption(agreement(d, p.fuel, p.id, now()), p.fuel) or None, " (meter record)")]
 

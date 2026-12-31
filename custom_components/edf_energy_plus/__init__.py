@@ -1,4 +1,4 @@
-"""EDF Energy Plus: read-only, detailed EDF account data."""
+"""EDF Energy (Kraken): read-only, detailed EDF account data."""
 from __future__ import annotations
 
 import asyncio
@@ -66,6 +66,9 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> boo
             if entity.unique_id.endswith(("_usage_charged", "_standing_charged")) and not entity.disabled_by:
                 entities.async_update_entity(entity.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
         hass.config_entries.async_update_entry(entry, minor_version=2)
+    if entry.minor_version < 3:  # 1.3: the integration's new name, unless the person chose their own title
+        title = "EDF Energy (Kraken)" if entry.title == "EDF Energy Plus" else entry.title
+        hass.config_entries.async_update_entry(entry, title=title, minor_version=3)
     return True
 
 
