@@ -47,7 +47,7 @@ class Runtime:
     client: EdfClient
     account: str
     points: list[Point]
-    feeds: dict[str, "Feed"]
+    feeds: dict[str, Any]  # Feed, plus the optional BrightFeed
 
 
 type EdfConfigEntry = ConfigEntry[Runtime]

@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import BRIGHT, DOMAIN
 from .coordinator import EdfConfigEntry, Feed, Point, Runtime
 
 
@@ -44,6 +44,8 @@ class EdfEntity(CoordinatorEntity[Feed]):
         owner = point.id if point else runtime.account
         self._attr_unique_id = f"{owner}_{feed.key}_{description.key}"
         self._attr_device_info = device(runtime, point)
+        if feed.key == BRIGHT:
+            self._attr_attribution = "Usage from Bright by Hildebrand, rates from EDF"
 
     @property
     def picked(self) -> Any:

@@ -3,13 +3,22 @@
     "step": {
       "user": {
         "title": "Sign in to EDF",
-        "data": { "email": "Email", "password": "Password", "account_id": "Account number" },
-        "data_description": { "account_id": "Shown on your bill. It starts with A-." }
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "account_id": "Account number"
+        },
+        "data_description": {
+          "account_id": "Shown on your bill. It starts with A-."
+        }
       },
       "reauth_confirm": {
         "title": "Sign in to EDF again",
         "description": "EDF refused the saved login.",
-        "data": { "email": "Email", "password": "Password" }
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -20,6 +29,34 @@
     "abort": {
       "already_configured": "This account is already set up.",
       "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Usage from Bright (optional)",
+        "description": "Bright is a free app by Hildebrand that reads your smart meter through the national smart meter network. Its half-hourly usage arrives sooner than EDF's, but it is delayed and not real time.\n\nSet up Bright in its app first and wait until your meters show there. Then enter the same login here. Clear the email to stop using Bright.",
+        "data": {
+          "bright_email": "Bright email",
+          "bright_password": "Bright password"
+        },
+        "data_description": {
+          "bright_email": "This can be different from your EDF email.",
+          "bright_password": "Leave this blank to keep the saved password."
+        }
+      }
+    },
+    "error": {
+      "bright_auth": "Bright refused this email and password.",
+      "bright_connect": "Bright could not be reached. Try again shortly.",
+      "bright_no_meters": "This Bright account has no electricity or gas meter yet. Finish the setup in the Bright app first.",
+      "bright_password_needed": "Enter the password for this Bright account."
+    }
+  },
+  "issues": {
+    "bright_login": {
+      "title": "Bright refused the saved login",
+      "description": "Your EDF data still works, but usage from Bright has stopped. Go to Settings > Devices & services > EDF Energy UK (Kraken), choose Configure, and enter the Bright login again."
     }
   }
 }
