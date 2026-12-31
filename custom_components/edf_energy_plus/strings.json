@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "EDF Energy Plus",
+        "description": "You already have the EDF Energy integration. Its login can be copied so you don't have to type it again.",
+        "menu_options": {
+          "reuse": "Use the login from EDF Energy",
+          "manual": "Enter a login"
+        }
+      },
+      "manual": {
+        "title": "Sign in to EDF",
+        "data": { "email": "Email", "password": "Password", "account_id": "Account number" },
+        "data_description": { "account_id": "Shown on your bill. It starts with A-." }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to EDF again",
+        "description": "EDF refused the saved login.",
+        "data": { "email": "Email", "password": "Password" }
+      }
+    },
+    "error": {
+      "invalid_auth": "EDF refused this email and password.",
+      "cannot_connect": "EDF could not be reached. Try again shortly.",
+      "account_not_found": "This login can't see that account number."
+    },
+    "abort": {
+      "already_configured": "This account is already set up.",
+      "reauth_successful": "Signed in again."
+    }
+  }
+}
