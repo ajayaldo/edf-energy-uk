@@ -74,7 +74,7 @@ class BrightClient:
             await self.sign_in()
             fresh = True
         status, body = await self._send("GET", path, params=params)
-        if status in (401, 403) and not fresh:
+        if status in (401, 403, 404) and not fresh:  # Bright says 404 for a bad token
             await self.sign_in()
             status, body = await self._send("GET", path, params=params)
         if status >= 400:

@@ -32,7 +32,7 @@ class Bright:
             self.logins += 1
             return 200, {"valid": True, "token": f"b{self.logins}", "exp": 4102444800}
         assert method == "GET"  # nothing is ever changed
-        if client._token in self.dead: return 401, None
+        if client._token in self.dead: return 404, None  # what the real service answers
         self.calls.append(path)
         if path == "virtualentity": return 200, [{"veId": f"h{i}"} for i in range(self.homes)]
         if path.endswith("/resources"):
