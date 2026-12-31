@@ -6,13 +6,13 @@
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/ajayaldo/ha-edf-energy-plus",
+  "documentation": "https://github.com/ajayaldo/edf-energy-uk",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/ajayaldo/ha-edf-energy-plus/issues",
+  "issue_tracker": "https://github.com/ajayaldo/edf-energy-uk/issues",
   "loggers": [
     "custom_components.edf_energy_plus"
   ],
   "requirements": [],
-  "version": "0.5.0"
+  "version": "0.5.1"
 }

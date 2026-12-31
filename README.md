@@ -37,7 +37,7 @@ request does not blank the rest.
 ## Install
 
 1. Open the Marketplace (HACS) in Home Assistant.
-2. If EDF Energy UK (Kraken) is not listed, add `https://github.com/ajayaldo/ha-edf-energy-plus` as a custom repository
+2. If EDF Energy UK (Kraken) is not listed, add `https://github.com/ajayaldo/edf-energy-uk` as a custom repository
    with the type **Integration**.
 3. Download **EDF Energy UK (Kraken)** and restart Home Assistant.
 4. Go to **Settings > Devices & services > Add integration** and choose **EDF Energy UK (Kraken)**.
@@ -65,7 +65,7 @@ To remove it, delete the integration in **Devices & services**, remove the downl
 
 ## Help
 
-Report problems in [Issues](https://github.com/ajayaldo/ha-edf-energy-plus/issues) and attach the diagnostics download.
+Report problems in [Issues](https://github.com/ajayaldo/edf-energy-uk/issues) and attach the diagnostics download.
 Never post your password, account number or meter numbers. Please do not contact EDF or Kraken about this integration.
 
 ## Development
