@@ -41,17 +41,8 @@ class EdfEntity(CoordinatorEntity[Feed]):
         self.point = point
         owner = point.id if point else runtime.account
         self._attr_unique_id = f"{owner}_{feed.key}_{description.key}"
-        if point:
-            label = f"{point.fuel.capitalize()}{' export' if point.export else ''}"
-            same = [p for p in runtime.points if (p.fuel, p.export) == (point.fuel, point.export)]
-            if len(same) > 1:
-                label = f"{label} {same.index(point) + 1}"
-            self._attr_device_info = DeviceInfo(
-                identifiers={(DOMAIN, point.id)}, name=f"EDF Plus {label}",
-                manufacturer="EDF Energy",
-            )
-        else:
-            self._attr_device_info = account_device(runtime)
+        self._attr_name = grouped_name(point_label(runtime, point) if point else "Account", description.name)
+        self._attr_device_info = device(runtime)
 
     @property
     def picked(self) -> Any:
@@ -81,10 +72,25 @@ class EdfEntity(CoordinatorEntity[Feed]):
         self.async_write_ha_state()
 
 
-def account_device(runtime: Runtime) -> DeviceInfo:
-    """The account itself."""
+def point_label(runtime: Runtime, point: Point) -> str:
+    """Electricity, Gas or Electricity export, numbered when there are several."""
+    label = f"{point.fuel.capitalize()}{' export' if point.export else ''}"
+    same = [p for p in runtime.points if (p.fuel, p.export) == (point.fuel, point.export)]
+    return f"{label} {same.index(point) + 1}" if len(same) > 1 else label
+
+
+def grouped_name(group: str, name: str) -> str:
+    """Put the group first, so that one device's long list sorts into groups."""
+    if name.startswith(group):
+        return name
+    plain = name[1:2].islower() and not name.startswith("Direct Debit")
+    return f"{group} {name[0].lower() + name[1:] if plain else name}"
+
+
+def device(runtime: Runtime) -> DeviceInfo:
+    """The one device that holds everything."""
     return DeviceInfo(
-        identifiers={(DOMAIN, runtime.account)}, name="EDF Plus Account",
+        identifiers={(DOMAIN, runtime.account)}, name="EDF Energy Plus",
         manufacturer="EDF Energy", entry_type=DeviceEntryType.SERVICE,
     )
 

@@ -17,7 +17,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .const import HOURLY
 from .coordinator import EdfConfigEntry, Point, Runtime
-from .entity import EdfDescription, EdfEntity, account_device, add_when_known, now
+from .entity import EdfDescription, EdfEntity, add_when_known, device, now, point_label
 from .parse import (
     agreement, as_date, as_datetime, charge_days, current_slot, days_from_consumption,
     days_from_measurements, dig, last_days, latest_reading, live, meters, month_days, next_change,
@@ -212,6 +212,15 @@ def _smart(meter: dict) -> dict:
     return meter.get("smartImportElectricityMeter") or meter.get("smartGasMeter") or {}
 
 
+def _meter_state(item) -> str | None:
+    if not (found := meters(item)):
+        return None
+    if status := tidy(_smart(found[0]).get("status")):
+        return status
+    # EDF can list a supply as smart without sending any smart meter record.
+    return "Smart" if item["meterPoint"].get("smartStartDate") else "Not smart"
+
+
 def _meter_details(item) -> dict:
     point = item["meterPoint"]
     out = {
@@ -291,7 +300,7 @@ def point_sensors(point: Point) -> list[D]:
           native_unit_of_measurement="kWh", suggested_display_precision=0,
           value=_annual if fuel == "electricity" else lambda i: dig(i, "meterPoint", "formulaYearSmpAq")),
         D(key="meter", name="Meter", feed=supply, pick=_supply, entity_category=DIAG,
-          value=lambda i: tidy(_smart(m[0]).get("status")) or "Not smart" if (m := meters(i)) else None,
+          value=lambda i: _meter_state(i),
           attrs=_meter_details),
         D(key="supply_status", name="Supply status", feed=supply, pick=_supply, entity_category=DIAG,
           value=lambda i: tidy(dig(i, "meterPoint", "status"))),
@@ -315,9 +324,10 @@ def point_sensors(point: Point) -> list[D]:
         return lambda d, p: charge_days(agreement(d, p.fuel, p.id, now()), which) or None
     for which, name in (("usage", "energy charges"), ("standing", "standing charges")):
         out.append(_money(
-            f"{which}_charged", f"This month {name} before VAT", f"{fuel}_charges",
+            f"{which}_charged", f"This month {name} listed so far, before VAT", f"{fuel}_charges",
             lambda d: total(month_days(d, now().date()), "amount"), pick=charged(which), state_class=None,
-            attrs=lambda d: {"latest_day": d[-1]["date"], "latest_amount": d[-1]["amount"], "history": [
+            entity_registry_enabled_default=False,  # EDF often lists only a few days
+            attrs=lambda d: {"days_with_data": len(month_days(d, now().date())), "latest_day": d[-1]["date"], "latest_amount": d[-1]["amount"], "history": [
                 {"date": x["date"], "amount": x["amount"], "units": x["units"]} for x in d[-35:]]}))
     for index, device in enumerate(point.device_ids):
         feed, suffix = f"live_{point.id}_{device}", f" {index + 1}" if index else ""
@@ -341,7 +351,12 @@ async def async_setup_entry(
 ) -> None:
     """Add sensors as EDF supplies values for them."""
     runtime = entry.runtime_data
-    async_add_entities([EdfFeedSensor(runtime)])
+    async_add_entities([
+        EdfFeedSensor(runtime),
+        EdfNumberSensor(runtime, runtime.account, "Account number"),
+        *(EdfNumberSensor(runtime, p.id, f"{point_label(runtime, p)} {'MPAN' if p.fuel == 'electricity' else 'MPRN'}")
+          for p in runtime.points),
+    ])
     wanted: list = [(d, None) for d in ACCOUNT]
     for point in runtime.points:
         wanted += [(d, point) for d in point_sensors(point)]
@@ -376,11 +391,26 @@ class EdfSensor(EdfEntity, SensorEntity):
         return DC.GAS if unit in ("m³", "ft³") else DC.ENERGY if unit else None
 
 
+class EdfNumberSensor(SensorEntity):
+    """An account, MPAN or MPRN number."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = DIAG
+    _attr_icon = "mdi:identifier"
+    _attr_should_poll = False
+
+    def __init__(self, runtime: Runtime, value: str, name: str) -> None:
+        self._attr_name = name
+        self._attr_native_value = value
+        self._attr_unique_id = f"{value}_number"
+        self._attr_device_info = device(runtime)
+
+
 class EdfFeedSensor(SensorEntity):
     """How many of EDF's queries are answering, and why the others are not."""
 
     _attr_has_entity_name = True
-    _attr_name = "Data feeds working"
+    _attr_name = "Account data feeds working"
     _attr_entity_category = DIAG
     _attr_icon = "mdi:cloud-check-outline"
     _attr_should_poll = False
@@ -388,7 +418,7 @@ class EdfFeedSensor(SensorEntity):
     def __init__(self, runtime: Runtime) -> None:
         self._runtime = runtime
         self._attr_unique_id = f"{runtime.account}_feeds"
-        self._attr_device_info = account_device(runtime)
+        self._attr_device_info = device(runtime)
 
     async def async_added_to_hass(self) -> None:
         """Follow every feed."""

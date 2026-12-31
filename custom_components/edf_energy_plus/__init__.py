@@ -6,11 +6,12 @@ import asyncio
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import queries
 from .api import EdfAuthError, EdfClient, EdfError
-from .const import CONF_ACCOUNT, CONF_REFRESH_EXPIRES, CONF_REFRESH_TOKEN
+from .const import CONF_ACCOUNT, CONF_REFRESH_EXPIRES, CONF_REFRESH_TOKEN, DOMAIN
 from .coordinator import EdfConfigEntry, Runtime, build_feeds, find_points
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -52,6 +53,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
         await asyncio.gather(*(feed.async_refresh() for feed in feeds.values()))
 
     entry.async_create_background_task(hass, first_load(), "edf_energy_plus first load")
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
+    """1.2: one device instead of three, and the part-month charge sensors off by default."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        devices, entities = dr.async_get(hass), er.async_get(hass)
+        found = dr.async_entries_for_config_entry(devices, entry.entry_id)
+        main = next((d for d in found if (DOMAIN, entry.data[CONF_ACCOUNT]) in d.identifiers), None)
+        for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
+            changes = {}
+            if main and entity.device_id != main.id:
+                changes["device_id"] = main.id
+            if entity.unique_id.endswith(("_usage_charged", "_standing_charged")) and not entity.disabled_by:
+                changes["disabled_by"] = er.RegistryEntryDisabler.INTEGRATION
+            if changes:
+                entities.async_update_entity(entity.entity_id, **changes)
+        # Only once their entities have moved, as removing a device also removes its entities.
+        for old in found:
+            if main and old.id != main.id:
+                devices.async_remove_device(old.id)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
     return True
 
 
