@@ -136,6 +136,7 @@ async def test_everything(hass, run, freezer, caplog):
     names = {d.id: d.name for d in dr.async_get(hass).devices}
     assert {(d.name, d.model) for d in dr.async_get(hass).devices} == {
         ("EDF Account", f"Account {ACC}"), ("EDF Electricity MPAN", f"MPAN {MPAN}"), ("EDF Gas MPRN", f"MPRN {MPRN}")}
+    assert all(e.entity_category for e in er.async_get(hass).entities.values() if e.domain == "binary_sensor")  # kept out of HomeKit
     for i, x in s.items():  # every label on screen starts with the device it sits on
         assert x.name.startswith(names[er.async_get(hass).async_get(i).device_id] + " "), x.name
     for secret in (MPAN, MPRN, ACC, SECRETS["email"], SECRETS["password"], "00-AA"): assert secret not in text

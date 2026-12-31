@@ -49,7 +49,7 @@ ACCOUNT = [
     D(key="refund", name="Refund available", feed="account", pick=_account, value=lambda a: a.get("canRequestRefund"),
       attrs=lambda a: {"reason": tidy(dig(a, "requestRefundEligibility", "reason"))}),
     D(key="change_payments", name="Payments can be changed", feed="account", pick=_account,
-      entity_category=EntityCategory.DIAGNOSTIC, value=lambda a: a.get("canChangePayments")),
+      value=lambda a: a.get("canChangePayments")),
 ]
 
 
@@ -61,7 +61,7 @@ def point_sensors(point: Point) -> list[D]:
           value=lambda i: dig(i, "meterPoint", "isMeterReadingDue")),
         D(key="renewal_due", name="Tariff renewal due", feed=feed, pick=_supply,
           value=lambda i: dig(i, "meterPoint", "isDueTariffRenewal")),
-        D(key="on_supply", name="On supply", feed=feed, pick=_supply, entity_category=EntityCategory.DIAGNOSTIC,
+        D(key="on_supply", name="On supply", feed=feed, pick=_supply,
           value=lambda i: dig(i, "meterPoint", "isOnSupply")),
         D(key="cheapest", name="Cheapest rate now", feed=feed, pick=_supply, timed=True, value=_cheapest_now),
     ]
@@ -79,6 +79,9 @@ async def async_setup_entry(
 
 class EdfBinarySensor(EdfEntity, BinarySensorEntity):
     """One yes/no value from EDF."""
+
+    # Home Assistant's HomeKit bridge holds 150 devices and skips diagnostic ones, so these take no slots.
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
     def is_on(self) -> bool | None:
