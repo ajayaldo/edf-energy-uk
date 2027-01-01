@@ -68,9 +68,11 @@ class Feed(DataUpdateCoordinator[dict[str, Any]]):
         variables: Callable[[], dict[str, Any]],
         interval: timedelta,
         retry: timedelta | None = None,
+        label: str | None = None,
     ) -> None:
+        # The name goes into Home Assistant's log, so a key with a meter number in it needs a label.
         super().__init__(
-            hass, _LOGGER, config_entry=entry, name=f"EDF {key}", update_interval=interval
+            hass, _LOGGER, config_entry=entry, name=f"EDF {label or key}", update_interval=interval
         )
         self.key = key
         self._client = client
@@ -89,7 +91,7 @@ class Feed(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(str(err)) from err
         self.errors = result.errors
         for err in result.errors:
-            _LOGGER.debug("%s: %s %s (%s)", self.key, err["code"], err["message"], err["field"])
+            _LOGGER.debug("%s: %s %s (%s)", self.name, err["code"], err["message"], err["field"])
         has_data = any(v is not None for v in result.data.values())
         self.update_interval = self._interval if has_data else self._retry
         return result.data
@@ -140,13 +142,13 @@ def build_feeds(
         return dt_util.start_of_local_day()
 
     def usage_start() -> str:
-        # The whole month so far, and always at least the last eight days.
-        return min(today().replace(day=1), today() - timedelta(days=8)).isoformat()
+        # The whole month so far, and always at least the last two weeks.
+        return min(today().replace(day=1), today() - timedelta(days=14)).isoformat()
 
-    def add(key: str, query: str, interval: timedelta, variables=None, retry=None) -> None:
+    def add(key: str, query: str, interval: timedelta, variables=None, retry=None, label=None) -> None:
         feeds[key] = Feed(
             hass, entry, client, key, query,
-            variables or (lambda: {"account": account}), interval, retry,
+            variables or (lambda: {"account": account}), interval, retry, label,
         )
 
     add("account", queries.ACCOUNT, HOURLY)
@@ -188,8 +190,8 @@ def build_feeds(
                 "end": (today() + timedelta(days=1)).isoformat(),
                 "tz": tz,
                 "filters": [f],
-            }, SLOW)
+            }, SLOW, f"{point.fuel} usage")
         for device in point.device_ids:
             # Needs an in-home data link; when EDF refuses, only ask again every six hours.
-            add(f"live_{point.id}_{device}", queries.TELEMETRY, LIVE, lambda d=device: {"device": d}, SLOW)
+            add(f"live_{point.id}_{device}", queries.TELEMETRY, LIVE, lambda d=device: {"device": d}, SLOW, f"{point.fuel} live")
     return feeds
