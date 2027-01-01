@@ -198,13 +198,29 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
         self._note("no_recent_usage", f"{fuel}: no usage in the last {DAYS} days, {when}")
         _LOGGER.debug("Bright: %s", self.errors[-1]["message"])
 
+    async def _catch_up(self, resources: list[str], now: datetime) -> None:
+        """Ask for newer data, for the next round.
+
+        This comes after reading, because Bright's server can fail to answer while it fetches.
+        """
+        if self._asked is not None and now - self._asked < HALF_HOUR:
+            return
+        self._asked = now
+        for resource in resources:
+            try:
+                await self._client.catch_up(resource)
+            except BrightAuthError:
+                raise
+            except BrightError as err:
+                _LOGGER.debug("Catch-up: %s", err)
+
     async def _load(self) -> dict[str, Any]:
         if not self._meters or not any(self._meters.values()):
             self._meters = await self._client.meters()
         now = dt_util.now()
-        ask = self._asked is None or now - self._asked >= HALF_HOUR
         out: dict[str, Any] = {}
         failed: BrightError | None = None
+        used: list[str] = []
         for fuel, resources in self._meters.items():
             points = [p for p in self._points if p.fuel == fuel and not p.export]
             if not points or not resources:
@@ -213,14 +229,7 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
                 # Bright doesn't give the MPAN or MPRN, so guessing could show the wrong home.
                 self._note("several_meters", f"More than one {fuel} meter, so they can't be matched")
                 continue
-            if ask:
-                self._asked = now
-                try:
-                    await self._client.catch_up(resources[0])
-                except BrightAuthError:
-                    raise
-                except BrightError as err:
-                    _LOGGER.debug("Catch-up for %s: %s", fuel, err)
+            used.append(resources[0])
             start = dt_util.start_of_local_day()
             before = dt_util.start_of_local_day(start.date() - timedelta(days=DAYS))
             try:
@@ -241,6 +250,7 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
                  "price": dig(current_slot(prices, t), "price") if isinstance(prices, list) else prices}
                 for t, kwh in rows
             ]
+        await self._catch_up(used, now)
         if failed and not out:
             raise failed
         return out

@@ -84,6 +84,7 @@ async def test_usage_today(hass, freezer: FrozenDateTimeFactory):
     assert not st(G + "average_power_in_latest_half_hour")
     assert "Bright" in st(E + "today_so_far_usage").attributes["attribution"]
     assert st("sensor.edf_account_data_feeds_working").attributes["bright"] == "working"
+    assert [c.split("/")[-1] for c in b.calls[-4:]] == ["readings", "readings", "catchup", "catchup"]  # reads before it asks
     assert sum(c.endswith("/catchup") for c in b.calls) == 2
     await refresh(hass, entry, b)
     assert sum(c.endswith("/catchup") for c in b.calls) == 2  # at most once each half hour
