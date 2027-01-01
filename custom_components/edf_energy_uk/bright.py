@@ -5,6 +5,7 @@ every value carries the time it runs up to.
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 import logging
 import time
@@ -22,6 +23,8 @@ from .parse import agreement, current_slot, dig, pounds, rate_slots
 
 _LOGGER = logging.getLogger(__name__)
 FUELS = {"electricity.consumption": "electricity", "gas.consumption": "gas"}
+DAYS = 3  # full days before today to read, because Bright can be more than a day behind
+RETRY_AFTER = 5  # seconds
 
 
 class BrightError(Exception):
@@ -35,7 +38,7 @@ class BrightAuthError(BrightError):
 def step(path: str) -> str:
     """What a request was for, without the IDs in its address."""
     return {"auth": "the sign-in", "virtualentity": "the list of homes"}.get(path) or {
-        "resources": "the list of meters", "catchup": "the catch-up", "readings": "the readings",
+        "resources": "the list of meters", "catchup": "the catch-up", "readings": "the readings", "last-time": "the time of the newest reading",
     }.get(path.rsplit("/", 1)[-1], "a request")
 
 
@@ -85,6 +88,9 @@ class BrightClient:
         if status in (401, 403, 404) and not fresh:  # Bright says 404 for a bad token
             await self.sign_in()
             status, body = await self._send("GET", path, params=params)
+        if status >= 500:  # its server often fails once and then works
+            await asyncio.sleep(RETRY_AFTER)
+            status, body = await self._send("GET", path, params=params)
         if status >= 400:
             raise BrightError(f"Bright answered with error {status} to {step(path)}")
         return body
@@ -92,8 +98,11 @@ class BrightClient:
     async def meters(self) -> dict[str, list[str]]:
         """Bright's usage resource IDs for each fuel."""
         found: dict[str, list[str]] = {"electricity": [], "gas": []}
-        for home in await self.get("virtualentity") or []:
+        homes = await self.get("virtualentity") or []
+        _LOGGER.debug("Bright lists %s home(s)", len(homes))
+        for home in homes:
             answer = await self.get(f"virtualentity/{home['veId']}/resources")
+            _LOGGER.debug("Meters in this home: %s", [i.get("classifier") for i in dig(answer, "resources") or []])
             for item in dig(answer, "resources") or []:
                 fuel = FUELS.get(item.get("classifier"))
                 if fuel and item["resourceId"] not in found[fuel]:
@@ -103,6 +112,11 @@ class BrightClient:
     async def catch_up(self, resource: str) -> None:
         """Ask Bright to fetch the newest data from the meter network."""
         await self.get(f"resource/{resource}/catchup")
+
+    async def newest(self, resource: str) -> datetime | None:
+        """When Bright's newest reading is from, however old it is."""
+        stamp = dig(await self.get(f"resource/{resource}/last-time"), "data", "lastTs")
+        return dt_util.utc_from_timestamp(float(stamp)) if stamp else None
 
     async def half_hours(self, resource: str, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
         """Usage in kWh for each half hour Bright has, oldest first."""
@@ -114,7 +128,10 @@ class BrightClient:
         if (unit := dig(body, "units")) not in (None, "kWh"):
             raise BrightError(f"Bright sent an unexpected unit: {unit}")
         rows = [(dt_util.utc_from_timestamp(r[0]), float(r[1])) for r in dig(body, "data") or [] if r[1] is not None]
-        return sorted(r for r in rows if start <= r[0] < end)
+        rows = sorted(r for r in rows if start <= r[0] < end)
+        _LOGGER.debug("Bright sent %s half hours with %s values, the last from %s",
+                      len(dig(body, "data") or []), len(rows), rows[-1][0] if rows else "never")
+        return rows
 
 
 class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
@@ -170,6 +187,17 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
         ir.async_delete_issue(self.hass, DOMAIN, issue)
         return out
 
+    async def _explain(self, fuel: str, resource: str) -> None:
+        """Note how old Bright's newest reading is when there is no recent one."""
+        try:
+            newest = await self._client.newest(resource)
+        except BrightError as err:
+            _LOGGER.debug("Newest reading for %s: %s", fuel, err)
+            return
+        when = f"the newest is from {dt_util.as_local(newest):%Y-%m-%d %H:%M}" if newest else "and none before that"
+        self._note("no_recent_usage", f"{fuel}: no usage in the last {DAYS} days, {when}")
+        _LOGGER.debug("Bright: %s", self.errors[-1]["message"])
+
     async def _load(self) -> dict[str, Any]:
         if not self._meters or not any(self._meters.values()):
             self._meters = await self._client.meters()
@@ -194,7 +222,7 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
                 except BrightError as err:
                     _LOGGER.debug("Catch-up for %s: %s", fuel, err)
             start = dt_util.start_of_local_day()
-            before = dt_util.start_of_local_day(start.date() - timedelta(days=1))
+            before = dt_util.start_of_local_day(start.date() - timedelta(days=DAYS))
             try:
                 rows = await self._client.half_hours(resources[0], before, now)
             except BrightAuthError:
@@ -203,6 +231,9 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
                 self._note("bright_error", f"{fuel}: {err}")
                 _LOGGER.debug("Readings for %s: %s", fuel, err)
                 failed = err
+                continue
+            if not rows:
+                await self._explain(fuel, resources[0])
                 continue
             prices = self._prices(points[0])
             out[points[0].id] = [

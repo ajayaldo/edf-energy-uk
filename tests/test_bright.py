@@ -8,10 +8,12 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.edf_energy_uk.api import EdfClient
+from custom_components.edf_energy_uk import bright
 from custom_components.edf_energy_uk.bright import BrightClient, BrightError
 from custom_components.edf_energy_uk.const import DOMAIN
 from test_edf import ACC, MPAN, MPRN, NOW, SECRETS, Edf
 
+bright.RETRY_AFTER = 0
 LOGIN = {"bright_email": "bright@example.com", "bright_password": "s3cret"}
 E, G = "sensor.edf_electricity_mpan_", "sensor.edf_gas_mprn_"
 
@@ -21,7 +23,7 @@ class Bright:
 
     def __init__(self, homes=1, kinds=("electricity", "gas")):
         self.homes, self.kinds = homes, kinds
-        self.refuse = self.down = self.garbage = self.no_catchup = False; self.broken = ()
+        self.refuse = self.down = self.garbage = self.no_catchup = False; self.broken = (); self.empty, self.newest = False, None
         self.dead, self.logins, self.calls = set(), 0, []
 
     async def send(self, client, method, path, **kw):
@@ -39,6 +41,7 @@ class Bright:
             return 200, {"resources": [{"resourceId": f"{path.split('/')[1]}-{k}{c}", "classifier": f"{k}.consumption{c}"}
                                        for k in self.kinds for c in ("", ".cost")]}
         if path.endswith("/catchup"): return (429, None) if self.no_catchup else (200, {"status": "OK"})
+        if path.endswith("/last-time"): return 200, {"data": {"lastTs": self.newest}}
         assert path.endswith("/readings") and not path.split("/")[1].endswith(".cost")
         if path.split("-")[1].split(".")[0].split("/")[0] in self.broken: return 500, None
         if self.garbage: return 200, {"data": [["x"]]}
@@ -46,7 +49,7 @@ class Bright:
         t = datetime.fromisoformat(p["from"]).replace(tzinfo=timezone.utc); end = datetime.fromisoformat(p["to"]).replace(tzinfo=timezone.utc)
         rows = []
         while t < end:
-            rows.append([int(t.timestamp()), 0.2 if t < end - timedelta(hours=2) else None]); t += timedelta(minutes=30)
+            rows.append([int(t.timestamp()), 0.2 if t < end - timedelta(hours=2) and not self.empty else None]); t += timedelta(minutes=30)
         return 200, {"units": "kWh", "data": rows}
 
 
@@ -76,6 +79,7 @@ async def test_usage_today(hass, freezer: FrozenDateTimeFactory):
     assert abs(float(st(E + "today_so_far_cost").state) - (12 * .2 * .0666 + 6 * .2 * .36487)) < .001
     assert st(E + "average_power_in_latest_half_hour").state == "400"
     assert st(E + "usage_received_up_to").state == "2026-12-31T09:00:00+00:00"
+    assert st(E + "usage_received_up_to").attributes["usage_by_day"] == {"2026-12-28": 9.6, "2026-12-29": 9.6, "2026-12-30": 9.6, "2026-12-31": 3.6}
     assert float(st(G + "today_so_far_usage").state) == 3.6
     assert not st(G + "average_power_in_latest_half_hour")
     assert "Bright" in st(E + "today_so_far_usage").attributes["attribution"]
@@ -131,6 +135,23 @@ async def test_one_fuel_failing_leaves_the_other(hass, freezer):
     assert feed.errors[0]["message"] == "gas: Bright answered with error 500 to the readings"
     b.broken = ("gas", "electricity"); await refresh(hass, entry, b); assert feed.status == "unreachable"
     b.broken = (); await refresh(hass, entry, b); assert feed.status == "working" and hass.states.get(G + "today_so_far_usage")
+
+
+async def test_says_how_old_the_newest_reading_is(hass, freezer):
+    b = Bright(); b.empty, b.newest = True, 1798588800; entry = await begin(hass, freezer, b)
+    feed = entry.runtime_data.feeds["bright"]; assert feed.status == "no data" and not hass.states.get(E + "today_so_far_usage")
+    assert feed.errors[1]["message"].endswith("no usage in the last 3 days, the newest is from 2026-12-30 00:00"), feed.errors
+    b.newest = None; await refresh(hass, entry, b); assert feed.errors[0]["message"].endswith("none before that")
+    b.empty = False; await refresh(hass, entry, b); assert feed.status == "working" and hass.states.get(E + "today_so_far_usage")
+
+
+async def test_tries_again_when_the_server_hiccups(hass, freezer):
+    b = Bright(); real, seen = b.send, []
+    async def send(client, method, path, **kw):
+        seen.append(path)
+        return (500, None) if path.endswith("/readings") and seen.count(path) == 1 else await real(client, method, path, **kw)
+    b.send = send; entry = await begin(hass, freezer, b)
+    assert entry.runtime_data.feeds["bright"].status == "working"
 
 
 async def test_never_guesses_between_homes(hass, freezer):

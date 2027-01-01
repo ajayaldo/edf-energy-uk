@@ -14,6 +14,7 @@ from homeassistant.const import EntityCategory, UnitOfMass, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from .bright import cost, rows_on
 from .const import BRIGHT, HALF_HOUR, HOURLY
@@ -276,6 +277,15 @@ def _cost_sensors(feed: str, pick) -> list[D]:
     ]
 
 
+def _by_day(rows: list[dict]) -> dict[str, float]:
+    """Usage Bright has for each local day, which may not be complete."""
+    days: dict[str, float] = {}
+    for row in rows:
+        day = dt_util.as_local(row["start"]).date().isoformat()
+        days[day] = round(days.get(day, 0) + row["usage"], 4)
+    return days
+
+
 def _bright_sensors(point: Point) -> list[D]:
     """Delayed half-hourly usage from the optional Bright login."""
     rows = lambda d, p: d.get(p.id) or None  # noqa: E731
@@ -292,12 +302,13 @@ def _bright_sensors(point: Point) -> list[D]:
                attrs=lambda r: {"up_to": until(r), "includes_standing_charge": False}),
         D(key="half_hour", name="Latest half hour usage", value=lambda r: r[-1]["usage"],
           attrs=lambda r: {"from": r[-1]["start"], "up_to": until(r)}, **energy),
-        D(key="up_to", name="Usage received up to", device_class=DC.TIMESTAMP, entity_category=DIAG, value=until, **shared),
+        D(key="up_to", name="Usage received up to", device_class=DC.TIMESTAMP, entity_category=DIAG, value=until,
+          attrs=lambda r: {"usage_by_day": _by_day(r)}, **shared),
     ]
     if point.fuel == "electricity":
         out.append(D(key="average_power", name="Average power in latest half hour", device_class=DC.POWER,
                      state_class=SC.MEASUREMENT, native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
-                     value=lambda r: round(r[-1]["usage"] * 2000), attrs=lambda r: {"up_to": until(r)}, **shared))
+                     value=lambda r: round(r[-1]["usage"] * 2000) if today(r) else None, attrs=lambda r: {"up_to": until(r)}, **shared))
     return out
 
 
