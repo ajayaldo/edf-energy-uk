@@ -21,7 +21,7 @@ class Bright:
 
     def __init__(self, homes=1, kinds=("electricity", "gas")):
         self.homes, self.kinds = homes, kinds
-        self.refuse = self.down = self.garbage = self.no_catchup = False
+        self.refuse = self.down = self.garbage = self.no_catchup = False; self.broken = ()
         self.dead, self.logins, self.calls = set(), 0, []
 
     async def send(self, client, method, path, **kw):
@@ -40,6 +40,7 @@ class Bright:
                                        for k in self.kinds for c in ("", ".cost")]}
         if path.endswith("/catchup"): return (429, None) if self.no_catchup else (200, {"status": "OK"})
         assert path.endswith("/readings") and not path.split("/")[1].endswith(".cost")
+        if path.split("-")[1].split(".")[0].split("/")[0] in self.broken: return 500, None
         if self.garbage: return 200, {"data": [["x"]]}
         p = kw["params"]; assert (p["period"], p["offset"], p["nulls"]) == ("PT30M", 0, 1)
         t = datetime.fromisoformat(p["from"]).replace(tzinfo=timezone.utc); end = datetime.fromisoformat(p["to"]).replace(tzinfo=timezone.utc)
@@ -121,6 +122,15 @@ async def test_faults(hass, freezer):
     b.garbage, b.down = False, True; await refresh(hass, entry, b); assert feed.status == "unreachable"
     assert hass.states.get(E + "today_so_far_usage").state == "unavailable" and hass.states.get("sensor.edf_account_balance").state == "12.34"
     b.down = False; await refresh(hass, entry, b); assert feed.status == "working"
+
+
+async def test_one_fuel_failing_leaves_the_other(hass, freezer):
+    b = Bright(); b.broken = ("gas",); entry = await begin(hass, freezer, b)
+    feed = entry.runtime_data.feeds["bright"]; assert feed.status == "partial"
+    assert hass.states.get(E + "today_so_far_usage") and not hass.states.get(G + "today_so_far_usage")
+    assert feed.errors[0]["message"] == "gas: Bright answered with error 500 to the readings"
+    b.broken = ("gas", "electricity"); await refresh(hass, entry, b); assert feed.status == "unreachable"
+    b.broken = (); await refresh(hass, entry, b); assert feed.status == "working" and hass.states.get(G + "today_so_far_usage")
 
 
 async def test_never_guesses_between_homes(hass, freezer):

@@ -32,6 +32,13 @@ class BrightAuthError(BrightError):
     """Bright refused the login."""
 
 
+def step(path: str) -> str:
+    """What a request was for, without the IDs in its address."""
+    return {"auth": "the sign-in", "virtualentity": "the list of homes"}.get(path) or {
+        "resources": "the list of meters", "catchup": "the catch-up", "readings": "the readings",
+    }.get(path.rsplit("/", 1)[-1], "a request")
+
+
 class BrightClient:
     """Signs in to Bright and reads from it."""
 
@@ -51,6 +58,7 @@ class BrightClient:
                 timeout=aiohttp.ClientTimeout(total=60), **kwargs,
             ) as response:
                 if response.status >= 400:
+                    _LOGGER.debug("Bright: %s to %s: %s", response.status, step(path), (await response.text())[:300])
                     return response.status, None
                 return response.status, await response.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
@@ -63,7 +71,7 @@ class BrightClient:
         if status in (400, 401, 403) or (status < 400 and not dig(body, "token")):
             raise BrightAuthError("Bright refused the login")
         if status >= 400:
-            raise BrightError(f"Bright answered with error {status}")
+            raise BrightError(f"Bright answered with error {status} to the sign-in")
         self._token = body["token"]
         self._expires = float(body.get("exp") or time.time() + 6 * 86400) - 3600
 
@@ -78,7 +86,7 @@ class BrightClient:
             await self.sign_in()
             status, body = await self._send("GET", path, params=params)
         if status >= 400:
-            raise BrightError(f"Bright answered with error {status}")
+            raise BrightError(f"Bright answered with error {status} to {step(path)}")
         return body
 
     async def meters(self) -> dict[str, list[str]]:
@@ -168,6 +176,7 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
         now = dt_util.now()
         ask = self._asked is None or now - self._asked >= HALF_HOUR
         out: dict[str, Any] = {}
+        failed: BrightError | None = None
         for fuel, resources in self._meters.items():
             points = [p for p in self._points if p.fuel == fuel and not p.export]
             if not points or not resources:
@@ -186,13 +195,23 @@ class BrightFeed(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.debug("Catch-up for %s: %s", fuel, err)
             start = dt_util.start_of_local_day()
             before = dt_util.start_of_local_day(start.date() - timedelta(days=1))
-            rows = await self._client.half_hours(resources[0], before, now)
+            try:
+                rows = await self._client.half_hours(resources[0], before, now)
+            except BrightAuthError:
+                raise
+            except BrightError as err:  # one fuel can fail while the other works
+                self._note("bright_error", f"{fuel}: {err}")
+                _LOGGER.debug("Readings for %s: %s", fuel, err)
+                failed = err
+                continue
             prices = self._prices(points[0])
             out[points[0].id] = [
                 {"start": t, "usage": kwh,
                  "price": dig(current_slot(prices, t), "price") if isinstance(prices, list) else prices}
                 for t, kwh in rows
             ]
+        if failed and not out:
+            raise failed
         return out
 
 
