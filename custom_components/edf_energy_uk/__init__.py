@@ -10,7 +10,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import queries
 from .api import EdfAuthError, EdfClient, EdfError
-from .const import CONF_ACCOUNT, CONF_REFRESH_EXPIRES, CONF_REFRESH_TOKEN
+from .bright import BrightClient, BrightFeed
+from .const import (
+    BRIGHT, CONF_ACCOUNT, CONF_BRIGHT_EMAIL, CONF_BRIGHT_PASSWORD, CONF_REFRESH_EXPIRES, CONF_REFRESH_TOKEN,
+)
 from .coordinator import EdfConfigEntry, Runtime, build_feeds, find_points
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -45,11 +48,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: EdfConfigEntry) -> bool:
 
     points = find_points(found.data["account"])
     feeds = build_feeds(hass, entry, client, account, points)
+    if entry.options.get(CONF_BRIGHT_EMAIL):
+        bright = BrightClient(
+            async_get_clientsession(hass), entry.options[CONF_BRIGHT_EMAIL], entry.options[CONF_BRIGHT_PASSWORD]
+        )
+        feeds[BRIGHT] = BrightFeed(hass, entry, bright, points, feeds)
     entry.runtime_data = Runtime(client, account, points, feeds)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def first_load() -> None:
-        await asyncio.gather(*(feed.async_refresh() for feed in feeds.values()))
+        await asyncio.gather(*(feed.async_refresh() for key, feed in feeds.items() if key != BRIGHT))
+        if BRIGHT in feeds:  # last, as it uses EDF's rates
+            await feeds[BRIGHT].async_refresh()
 
     entry.async_create_background_task(hass, first_load(), "edf_energy_uk first load")
     return True

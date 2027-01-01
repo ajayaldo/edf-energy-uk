@@ -14,8 +14,10 @@ from homeassistant.const import EntityCategory, UnitOfMass, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
 
-from .const import HOURLY
+from .bright import cost, rows_on
+from .const import BRIGHT, HALF_HOUR, HOURLY
 from .coordinator import EdfConfigEntry, Point, Runtime
 from .entity import EdfDescription, EdfEntity, add_when_known, device, now
 from .parse import (
@@ -275,6 +277,41 @@ def _cost_sensors(feed: str, pick) -> list[D]:
     ]
 
 
+def _by_day(rows: list[dict]) -> dict[str, float]:
+    """Usage Bright has for each local day, which may not be complete."""
+    days: dict[str, float] = {}
+    for row in rows:
+        day = dt_util.as_local(row["start"]).date().isoformat()
+        days[day] = round(days.get(day, 0) + row["usage"], 4)
+    return days
+
+
+def _bright_sensors(point: Point) -> list[D]:
+    """Delayed half-hourly usage from the optional Bright login."""
+    rows = lambda d, p: d.get(p.id) or None  # noqa: E731
+    today = lambda r: rows_on(r, now().date())  # noqa: E731
+    until = lambda r: r[-1]["start"] + HALF_HOUR  # noqa: E731
+    shared = {"feed": BRIGHT, "pick": rows}
+    energy = {**shared, "device_class": DC.ENERGY, "native_unit_of_measurement": "kWh", "suggested_display_precision": 2}
+    out = [
+        D(key="today", name="Today so far usage", state_class=SC.TOTAL_INCREASING, timed=True,
+          value=lambda r: round(sum(x["usage"] for x in today(r)), 4) if today(r) else None,
+          attrs=lambda r: {"up_to": until(r), "half_hours": [
+              {"start": x["start"], "usage": x["usage"]} for x in today(r)]}, **energy),
+        _money("today_cost", "Today so far cost", BRIGHT, lambda r: cost(today(r)), pick=rows, state_class=None, timed=True,
+               attrs=lambda r: {"up_to": until(r), "includes_standing_charge": False}),
+        D(key="half_hour", name="Latest half hour usage", value=lambda r: r[-1]["usage"],
+          attrs=lambda r: {"from": r[-1]["start"], "up_to": until(r)}, **energy),
+        D(key="up_to", name="Usage received up to", device_class=DC.TIMESTAMP, entity_category=DIAG, value=until,
+          attrs=lambda r: {"usage_by_day": _by_day(r)}, **shared),
+    ]
+    if point.fuel == "electricity":
+        out.append(D(key="average_power", name="Average power in latest half hour", device_class=DC.POWER,
+                     state_class=SC.MEASUREMENT, native_unit_of_measurement=UnitOfPower.WATT, suggested_display_precision=0,
+                     value=lambda r: round(r[-1]["usage"] * 2000) if today(r) else None, attrs=lambda r: {"up_to": until(r)}, **shared))
+    return out
+
+
 def point_sensors(point: Point) -> list[D]:
     """Every sensor for one supply point."""
     fuel = point.fuel
@@ -329,6 +366,8 @@ def point_sensors(point: Point) -> list[D]:
             entity_registry_enabled_default=False,  # EDF often lists only a few days
             attrs=lambda d: {"days_with_data": len(month_days(d, now().date())), "latest_day": d[-1]["date"], "latest_amount": d[-1]["amount"], "history": [
                 {"date": x["date"], "amount": x["amount"], "units": x["units"]} for x in d[-35:]]}))
+    if not point.export:
+        out += _bright_sensors(point)
     for index, device in enumerate(point.device_ids):
         feed, suffix = f"live_{point.id}_{device}", f" {index + 1}" if index else ""
         pick = lambda d, _: live(d)  # noqa: E731

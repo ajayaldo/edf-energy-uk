@@ -6,15 +6,16 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from . import queries
 from .api import EdfAuthError, EdfClient, EdfError
-from .const import CONF_ACCOUNT, DOMAIN
+from .bright import BrightAuthError, BrightClient, BrightError
+from .const import CONF_ACCOUNT, CONF_BRIGHT_EMAIL, CONF_BRIGHT_PASSWORD, DOMAIN
 
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -34,6 +35,12 @@ class EdfEnergyUkFlow(ConfigFlow, domain=DOMAIN):
     """Ask for the EDF login and check it."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> BrightOptions:
+        """The Configure button."""
+        return BrightOptions()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the EDF login."""
@@ -82,6 +89,46 @@ class EdfEnergyUkFlow(ConfigFlow, domain=DOMAIN):
                     vol.Required(CONF_EMAIL, default=entry.data[CONF_EMAIL]): str,
                     vol.Required(CONF_PASSWORD): PASSWORD,
                 }
+            ),
+            errors=errors,
+        )
+
+
+class BrightOptions(OptionsFlowWithReload):
+    """Add, change or remove the optional Bright login."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the Bright login. A blank email removes it."""
+        errors: dict[str, str] = {}
+        saved = self.config_entry.options
+        if user_input is not None:
+            email = (user_input.get(CONF_BRIGHT_EMAIL) or "").strip()
+            if not email:
+                return self.async_create_entry(data={})
+            password = user_input.get(CONF_BRIGHT_PASSWORD) or (
+                saved.get(CONF_BRIGHT_PASSWORD) if email == saved.get(CONF_BRIGHT_EMAIL) else None
+            )
+            if not password:
+                errors[CONF_BRIGHT_PASSWORD] = "bright_password_needed"
+            else:
+                try:
+                    found = await BrightClient(async_get_clientsession(self.hass), email, password).meters()
+                except BrightAuthError:
+                    errors["base"] = "bright_auth"
+                except BrightError:
+                    errors["base"] = "bright_connect"
+                else:
+                    if any(found.values()):
+                        return self.async_create_entry(
+                            data={CONF_BRIGHT_EMAIL: email, CONF_BRIGHT_PASSWORD: password}
+                        )
+                    errors["base"] = "bright_no_meters"
+        email = (user_input or saved).get(CONF_BRIGHT_EMAIL)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(CONF_BRIGHT_EMAIL): str, vol.Optional(CONF_BRIGHT_PASSWORD): PASSWORD}),
+                {CONF_BRIGHT_EMAIL: email} if email else {},
             ),
             errors=errors,
         )

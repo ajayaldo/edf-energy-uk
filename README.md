@@ -9,7 +9,7 @@ prices, usage, costs, meter readings, tariffs, balance and bills, using EDF's cu
 
 > [!IMPORTANT]
 > **This is a completely unofficial project.** It has no affiliation with EDF, EDF Energy, Kraken, Kraken
-> Technologies or Octopus Energy, and none of them made, endorse, sponsor or support it. It is intended for
+> Technologies or Octopus Energy, and none of them made, endorse, sponsor or support it. The same goes for Hildebrand and Bright. It is intended for
 > personal use only, with your own EDF account. It comes with no warranty, so check anything that matters
 > against your EDF bill or the EDF app.
 >
@@ -28,6 +28,21 @@ Three devices, each with its own sensors. A sensor appears only once EDF has a v
 
 The "Data feeds working" sensor lists each type of data and any error code EDF returned, so one refused
 request does not blank the rest.
+
+## Fresher usage with Bright (optional)
+
+EDF's own usage often arrives a day or two late. If you also use [Bright](https://glowmarkt.com), a free app by
+Hildebrand, this integration can show today's usage as Bright receives it. Bright reads your smart meter through the
+DCC, the national smart meter network. **It is delayed half-hourly data, not real time.**
+
+1. Set up the Bright app and wait until your electricity and gas show there.
+2. In Home Assistant, go to **Settings > Devices & services > EDF Energy UK (Kraken)** and choose **Configure**.
+3. Enter your Bright login. To stop using Bright, open the same screen and clear the email.
+
+Your electricity and gas devices then get today's usage and cost so far, the latest half hour, the average electricity
+power in it, and the time the data runs up to. Costs use EDF's rates and leave out the standing charge. If your EDF
+or Bright account has more than one meter for the same fuel, that fuel is left out, because Bright doesn't say which
+meter is which.
 
 ## Requirements
 
@@ -48,8 +63,9 @@ To remove it, delete the integration in **Devices & services**, remove the downl
 
 ## Privacy and sign-in
 
-- The integration talks only to EDF's API at `api.edfgb-kraken.energy`. It sends nothing to the author.
-- Your email, password and a refresh token are stored in Home Assistant's own configuration on your system.
+- The integration talks only to EDF's API at `api.edfgb-kraken.energy` and, only if you add a Bright login, to
+  Bright's API at `api.glowmarkt.com`. It sends nothing to the author.
+- Your email, password and a refresh token, and your Bright login if you add one, are stored in Home Assistant's own configuration on your system.
 - It never requests names, addresses, phone numbers or bank details, and it never changes your EDF account.
 - Your account, MPAN and MPRN numbers are shown in the device details and "Number" sensors, so hide them in screenshots.
 - The diagnostics download has account, meter and device numbers masked.
@@ -58,7 +74,9 @@ To remove it, delete the integration in **Devices & services**, remove the downl
 
 - EDF has marked email and password sign-in as deprecated, with removal due on or after 21 September 2026. It still
   worked on 31 December 2026, but sign-in may stop working if EDF removes it.
-- Live electricity readings depend on EDF allowing them for your account.
+- Live electricity readings depend on EDF allowing them for your account, and usually need a display or other device
+  linked to it.
+- The Bright source has been tested with simulated data only, not yet with a real Bright account.
 - Usage arrives after EDF has processed it, often a day or two later.
 - It has been tested with simulated EDF data and one real account.
 

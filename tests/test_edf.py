@@ -142,6 +142,16 @@ async def test_everything(hass, run, freezer, caplog):
     for secret in (MPAN, MPRN, ACC, SECRETS["email"], SECRETS["password"], "00-AA"): assert secret not in text
 
 
+async def test_log_has_no_meter_numbers(hass, run, freezer, caplog):
+    caplog.set_level("DEBUG", logger="custom_components.edf_energy_uk")
+    edf = Edf(refuse={"smartMeterTelemetry": "KT-GB-4039"}); entry = await run(edf)
+    edf.down = True
+    for feed in entry.runtime_data.feeds.values(): await feed.async_refresh()
+    text = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("custom_components.edf_energy_uk"))
+    assert "Error fetching EDF electricity usage data" in text and "EDF electricity live: KT-GB-4039" in text
+    for secret in (MPAN, MPRN, ACC, "00-AA"): assert secret not in text
+
+
 async def test_rate_follows_the_clock(hass, run, freezer):
     await run(Edf())
     freezer.move_to("2026-12-31 23:00:02+00:00"); async_fire_time_changed(hass); await hass.async_block_till_done(wait_background_tasks=True)
